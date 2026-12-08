@@ -44,6 +44,19 @@ def 记右键(说什么):
         pass
 
 
+def _键按着(键):
+    """这个键现在按着没有（GetAsyncKeyState 的最高位）。
+
+    ⚠ 1.8.6：抽出来是为了能测 —— 测试里把这个函数换掉就行，
+    不用真去按键盘；`_按一下键` 只认它给的 True/False。
+    """
+    try:
+        import ctypes as _ct
+        return bool(_ct.windll.user32.GetAsyncKeyState(int(键)) & 0x8000)
+    except Exception:
+        return False
+
+
 def 存配置():
     return paths.写配置(配置)
 
@@ -2670,48 +2683,55 @@ class 鱼搭子:
             pass
         # ⭐ 1.6.3（issue #2）：「按一下」开 / 关电话模式 —— 跟上面那两个「按住」不一样，是一按一换。
         #   同一个轮询里做（80ms），所以不额外挂键盘钩子，也不加新的线程。
-        try:
-            键 = int(配置.get('电话开关键') or 0)
-        except Exception:
-            键 = 0
-        if 键 > 0:
-            try:
-                import ctypes as _ct
-                按下 = bool(_ct.windll.user32.GetAsyncKeyState(键) & 0x8000)
-            except Exception:
-                按下 = False
-            记 = getattr(self, '_按着们', None)
-            if 记 is None:
-                记 = self._按着们 = {}
-            上次 = 记.get('电话开关键', False)
-            # 鼠标键会抖（跟按住说话那里同一个毛病）：连续几次读不到才算松开
-            松数 = getattr(self, '_松开计数', None)
-            if 松数 is None:
-                松数 = self._松开计数 = {}
-            要连几次 = 3 if 键 in (1, 2, 4, 5, 6) else 1
-            if 按下:
-                松数['电话开关键'] = 0
-            else:
-                松数['电话开关键'] = int(松数.get('电话开关键', 0)) + 1
-                if 松数['电话开关键'] < 要连几次:
-                    按下 = 上次
-            记['电话开关键'] = 按下
-            if 按下 and not 上次:
-                try:
-                    记右键('按下电话开关键（键码 %d）' % 键)
-                except Exception:
-                    pass
-                try:
-                    self._切电话开关()
-                except Exception as e:
-                    try:
-                        记右键('电话开关键处理出错：%s' % e)
-                    except Exception:
-                        pass
+        # ⭐ 1.8.6（issue #15）：陪看也挂一个同样的键，两路走同一份去抖（不再各抄一份）。
+        self._按一下键('电话开关键', self._切电话开关, '电话开关键')
+        self._按一下键('陪看开关键', self._切陪看开关, '陪看开关键')
         try:
             self.根.after(80, self._热键轮询)
         except Exception:
             pass
+
+    def _按一下键(self, 键项, 动作, 说法):
+        """「按一下开 / 关」的全局键：读键 → 去抖 → 只在按下的那一下执行动作。
+
+        ⚠ 1.8.6（issue #15）：原来是给电话开关写死在 `_热键轮询` 里的一段，
+        陪看要加一个同样的键 —— 抽出来两边共用，免得以后改一处漏一处。
+        鼠标键在 Windows 里会报假松开（跟「按住说话」那两路同一个毛病），所以要连读几次。
+        """
+        try:
+            键 = int(配置.get(键项) or 0)
+        except Exception:
+            键 = 0
+        if 键 <= 0:
+            return
+        按下 = _键按着(键)
+        记 = getattr(self, '_按着们', None)
+        if 记 is None:
+            记 = self._按着们 = {}
+        上次 = 记.get(键项, False)
+        松数 = getattr(self, '_松开计数', None)
+        if 松数 is None:
+            松数 = self._松开计数 = {}
+        要连几次 = 3 if 键 in (1, 2, 4, 5, 6) else 1
+        if 按下:
+            松数[键项] = 0
+        else:
+            松数[键项] = int(松数.get(键项, 0)) + 1
+            if 松数[键项] < 要连几次:
+                按下 = 上次
+        记[键项] = 按下
+        if 按下 and not 上次:
+            try:
+                记右键('按下%s（键码 %d）' % (说法, 键))
+            except Exception:
+                pass
+            try:
+                动作()
+            except Exception as e:
+                try:
+                    记右键('%s处理出错：%s' % (说法, e))
+                except Exception:
+                    pass
 
     def _按住开始(self, 带图):
         if getattr(self, '_按住中', None):

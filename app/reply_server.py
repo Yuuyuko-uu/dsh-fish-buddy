@@ -84,7 +84,13 @@ class 回话口:
                 self._回(200, {'ok': True, '说': '鱼搭子的回话口在这儿', '版本': 版本})
 
             def do_POST(self):
-                数据 = self._读体() if self.path.startswith(('/hands/reply', '/hands/device', '/hands/stitch')) else {}
+                # ⚠ 1.8.6：**不管哪个地址，先把请求体读完**。
+                #   以前只对 reply / device / stitch 读体，而插件给 /hands/shot 也是带 body 的：
+                #   那次的 body 留在连接里，同一根 keep-alive 上的下一条 /hands/reply 就撞上
+                #   残留字节，被当成坏请求（400 / 501），那句话就永远到不了界面 ——
+                #   实测 501 总跟在「游戏模式：主动看了一眼」后 3 秒。
+                #   现在无条件读完（解析失败也给 {}），连接干净了。
+                数据 = self._读体()
 
                 if self.path.startswith('/hands/device'):
                     if not callable(设设备):

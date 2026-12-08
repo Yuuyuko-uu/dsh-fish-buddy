@@ -89,6 +89,39 @@ if 接口.状态.get('起没起'):
     接口.停()
     time.sleep(0.2)
 
+# ---------- 同一根连接：先打一枪 /hands/shot（带 body），再送一句回话 ----------
+# ⚠ 1.8.6：插件打 /hands/shot 是带 body 的。以前那个地址的 body 没读，
+#   留在 keep-alive 连接里，下一条 /hands/reply 就撞上残留字节 → 回 501
+#   （用户实测：设置页日志里 501 总跟在「主动看了一眼」之后 3 秒）。
+import http.client  # noqa: E402
+
+守护 = reply_server.回话口(lambda t: 收到.append(t), 端口=18780,
+                            on_shot=lambda: (b'\x89PNG\r\n\x1a\n', (8, 8)))
+守护.开始()
+try:
+    连 = http.client.HTTPConnection('127.0.0.1', 18780, timeout=5)
+    截图体 = json.dumps({'说明': '打游戏' * 60}, ensure_ascii=False).encode('utf-8')
+    连.request('POST', '/hands/shot', body=截图体,
+               headers={'content-type': 'application/json', 'content-length': str(len(截图体))})
+    回1 = 连.getresponse()
+    码1 = 回1.status
+    回1.read()
+    查('截图那一枪自己是 200', 码1 == 200, 码1)
+
+    回话体 = json.dumps({'text': '截图之后这一句也要能到'}, ensure_ascii=False).encode('utf-8')
+    连.request('POST', '/hands/reply', body=回话体,
+               headers={'content-type': 'application/json', 'content-length': str(len(回话体))})
+    回2 = 连.getresponse()
+    码2 = 回2.status
+    回2.read()
+    连.close()
+    time.sleep(0.3)
+    查('同一根连接上，截图之后那句回话还是 200（不是 501）', 码2 == 200, 码2)
+    查('那句话真的到了界面', 收到 and 收到[-1] == '截图之后这一句也要能到', 收到[-2:])
+finally:
+    守护.停()
+    time.sleep(0.2)
+
 # 端口被占：再起一个应该明确失败，而不是崩
 占 = reply_server.回话口(lambda t: None, 端口=端口)
 查('同一端口起第二个 → 明确报错、不崩', 占.开始() is False, 占.状态)

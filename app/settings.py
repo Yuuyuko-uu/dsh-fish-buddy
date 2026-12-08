@@ -1866,6 +1866,18 @@ class 设置页:
         self.键电话.pack(side='left', padx=(8, 0))
         tk.Label(行键3, text='　按一下：开 / 关电话模式', bg=淡卡, fg=字次,
                  font=('Microsoft YaHei UI', 8)).pack(side='left')
+        # ⭐ 1.8.6（issue #15）：陪看也挂一个「按一下开 / 关」的键（默认不绑，想用的人自己录）
+        行键4 = tk.Frame(卡热, bg=淡卡)
+        行键4.pack(fill='x', pady=(6, 0))
+        tk.Button(行键4, text='录一个键', command=lambda: self._录键('陪看开关键', '陪看开关名', '键陪看',
+                                                                '记下了：以后按一下「%s」就开 / 关陪看'),
+                  bg='#cbdae5', fg=字深, relief='flat',
+                  font=('Microsoft YaHei UI', 8), pady=2, padx=10).pack(side='left')
+        self.键陪看 = tk.Label(行键4, text=self._键名('陪看开关键', '陪看开关名'), bg=淡卡, fg=字次,
+                               font=('Microsoft YaHei UI', 9))
+        self.键陪看.pack(side='left', padx=(8, 0))
+        tk.Label(行键4, text='　按一下：开 / 关陪看', bg=淡卡, fg=字次,
+                 font=('Microsoft YaHei UI', 8)).pack(side='left')
         行热框 = tk.Frame(卡热, bg=淡卡)
         行热框.pack(fill='x', pady=(6, 0))
         tk.Button(行热框, text='带图时只截哪块', command=lambda: self._框截图('热键截图框'),
